@@ -1,0 +1,450 @@
+{
+  "version": "v1.1",
+  "name": "Macro & Housing Health Check Scoring Rules",
+  "scoring_scale": {
+    "min": 0,
+    "max": 100,
+    "bands": [
+      { "label": "healthy", "min": 80, "max": 100, "color": "green" },
+      { "label": "neutral", "min": 60, "max": 79, "color": "yellow_green" },
+      { "label": "weak", "min": 40, "max": 59, "color": "yellow" },
+      { "label": "fragile", "min": 0, "max": 39, "color": "red" }
+    ],
+    "trend_rules": {
+      "improving": { "delta_gte": 5 },
+      "stable": { "delta_gte": -4, "delta_lte": 4 },
+      "deteriorating": { "delta_lte": -5 }
+    }
+  },
+  "overall_score": {
+    "weights": {
+      "inflation": 0.2,
+      "labor": 0.25,
+      "growth": 0.2,
+      "financial_conditions": 0.2,
+      "housing": 0.15
+    },
+    "warning_adjustments": [
+      {
+        "id": "overall_sahm_triggered",
+        "condition": "labor.sahm_rule >= 0.50",
+        "score_delta": -8,
+        "reason": "Recession warning elevated"
+      },
+      {
+        "id": "overall_financial_stress_high",
+        "condition": "financial_conditions.stlfsi4_current > 0.5",
+        "score_delta": -6,
+        "reason": "Financial stress significantly above normal"
+      },
+      {
+        "id": "overall_stagflation_like",
+        "condition": "dimension_scores.inflation < 50 && dimension_scores.labor < 55",
+        "score_delta": -4,
+        "reason": "Sticky inflation with labor softening"
+      },
+      {
+        "id": "overall_financial_housing_joint_weakness",
+        "condition": "dimension_scores.financial_conditions < 45 && dimension_scores.housing < 45",
+        "score_delta": -4,
+        "reason": "Tight financial conditions are spilling into housing"
+      }
+    ]
+  },
+  "dimensions": [
+    {
+      "id": "inflation",
+      "label": "Inflation",
+      "base_score": 70,
+      "goal": "Measure whether core inflation pressure is elevated, easing, or re-accelerating",
+      "indicators": [
+        { "id": "core_cpi_yoy", "label": "Core CPI YoY", "source": "FRED/BLS", "role": "primary" },
+        { "id": "core_cpi_trend_3m", "label": "Core CPI 3M Trend", "source": "derived", "role": "primary" },
+        { "id": "core_pce_yoy", "label": "Core PCE YoY", "source": "FRED/BEA", "role": "primary" },
+        { "id": "core_cpi_core_pce_alignment", "label": "Core CPI / Core PCE Alignment", "source": "derived", "role": "secondary" }
+      ],
+      "rules": [
+        {
+          "id": "inflation_core_cpi_level",
+          "indicator_id": "core_cpi_yoy",
+          "type": "range",
+          "ranges": [
+            { "gte": 4.0, "score_delta": -20, "reason": "Core inflation is materially elevated" },
+            { "gte": 3.0, "lt": 4.0, "score_delta": -12, "reason": "Core inflation remains meaningfully above target-like range" },
+            { "gte": 2.3, "lt": 3.0, "score_delta": -5, "reason": "Core inflation is somewhat elevated" },
+            { "gte": 1.8, "lt": 2.3, "score_delta": 8, "reason": "Core inflation is close to a healthier range" },
+            { "lt": 1.8, "score_delta": -5, "reason": "Core inflation may be too soft" }
+          ]
+        },
+        {
+          "id": "inflation_core_cpi_trend",
+          "indicator_id": "core_cpi_trend_3m",
+          "type": "enum",
+          "cases": [
+            { "value": "falling", "score_delta": 8, "reason": "Core inflation is easing" },
+            { "value": "flat", "score_delta": 0, "reason": "Core inflation trend is stable" },
+            { "value": "rising", "score_delta": -8, "reason": "Core inflation is re-accelerating" }
+          ]
+        },
+        {
+          "id": "inflation_core_pce_level",
+          "indicator_id": "core_pce_yoy",
+          "type": "range",
+          "ranges": [
+            { "gte": 3.5, "score_delta": -12, "reason": "Core PCE is materially elevated" },
+            { "gte": 2.7, "lt": 3.5, "score_delta": -6, "reason": "Core PCE is still elevated" },
+            { "gte": 1.8, "lt": 2.7, "score_delta": 6, "reason": "Core PCE is in a healthier range" },
+            { "lt": 1.8, "score_delta": -4, "reason": "Core PCE may be too soft" }
+          ]
+        },
+        {
+          "id": "inflation_core_alignment",
+          "indicator_id": "core_cpi_core_pce_alignment",
+          "type": "enum",
+          "cases": [
+            { "value": "both_hot", "score_delta": -8, "reason": "Both core inflation gauges indicate persistent pressure" },
+            { "value": "both_cooling", "score_delta": 6, "reason": "Both core inflation gauges are easing" },
+            { "value": "mixed", "score_delta": 0, "reason": "Core inflation gauges are mixed" }
+          ]
+        }
+      ],
+      "overlays": [
+        {
+          "id": "inflation_sticky_core",
+          "condition": "core_cpi_yoy >= 4.0 && core_cpi_trend_3m != 'falling'",
+          "score_delta": -5,
+          "reason": "High core inflation remains sticky"
+        }
+      ]
+    },
+    {
+      "id": "labor",
+      "label": "Labor Market",
+      "base_score": 75,
+      "goal": "Measure whether the labor market is stable, softening, or approaching recession-warning conditions",
+      "indicators": [
+        { "id": "unemployment_gap_vs_12m_avg", "label": "Unemployment Rate vs 12M Average", "source": "derived from FRED/BLS", "role": "primary" },
+        { "id": "claims_4w_vs_12w", "label": "Initial Claims 4W Avg vs 12W Avg", "source": "derived from FRED", "role": "primary" },
+        { "id": "lfpr_gap_vs_6m_avg", "label": "LFPR vs 6M Average", "source": "derived from FRED/BLS", "role": "secondary" },
+        { "id": "wage_yoy", "label": "Average Hourly Earnings YoY", "source": "derived from FRED/BLS", "role": "secondary" },
+        { "id": "sahm_rule", "label": "Sahm Rule Recession Indicator", "source": "FRED", "role": "primary" }
+      ],
+      "rules": [
+        {
+          "id": "labor_unemployment_gap",
+          "indicator_id": "unemployment_gap_vs_12m_avg",
+          "type": "range",
+          "ranges": [
+            { "gte": 0.4, "score_delta": -20, "reason": "Unemployment has moved materially above its recent average" },
+            { "gte": 0.2, "lt": 0.4, "score_delta": -10, "reason": "Unemployment is softening versus its recent average" },
+            { "gte": -0.1, "lt": 0.2, "score_delta": 0, "reason": "Unemployment is stable" },
+            { "lt": -0.1, "score_delta": 5, "reason": "Unemployment is improving versus its recent average" }
+          ]
+        },
+        {
+          "id": "labor_claims_trend",
+          "indicator_id": "claims_4w_vs_12w",
+          "type": "range",
+          "ranges": [
+            { "gte": 10.0, "score_delta": -15, "reason": "Layoff activity is rising quickly" },
+            { "gte": 5.0, "lt": 10.0, "score_delta": -8, "reason": "Layoff activity is drifting higher" },
+            { "gt": -5.0, "lt": 5.0, "score_delta": 0, "reason": "Layoff activity is stable" },
+            { "lte": -5.0, "score_delta": 5, "reason": "Layoff activity is easing" }
+          ],
+          "unit": "percent"
+        },
+        {
+          "id": "labor_lfpr_gap",
+          "indicator_id": "lfpr_gap_vs_6m_avg",
+          "type": "range",
+          "ranges": [
+            { "gte": 0.2, "score_delta": 5, "reason": "Participation is improving" },
+            { "gt": -0.2, "lt": 0.2, "score_delta": 0, "reason": "Participation is stable" },
+            { "lte": -0.2, "score_delta": -5, "reason": "Participation is weakening" }
+          ]
+        },
+        {
+          "id": "labor_wage_growth",
+          "indicator_id": "wage_yoy",
+          "type": "range",
+          "ranges": [
+            { "gte": 4.5, "score_delta": 5, "reason": "Wage growth suggests labor resilience" },
+            { "gte": 3.0, "lt": 4.5, "score_delta": 2, "reason": "Wage growth is healthy but moderate" },
+            { "gte": 2.0, "lt": 3.0, "score_delta": 0, "reason": "Wage growth is neutral" },
+            { "lt": 2.0, "score_delta": -5, "reason": "Weak wage growth may indicate softening labor demand" }
+          ]
+        },
+        {
+          "id": "labor_sahm_rule",
+          "indicator_id": "sahm_rule",
+          "type": "range",
+          "ranges": [
+            { "gte": 0.5, "score_delta": -25, "reason": "Recession warning threshold is triggered" },
+            { "gte": 0.35, "lt": 0.5, "score_delta": -10, "reason": "Recession warning risk is rising" },
+            { "lt": 0.35, "score_delta": 0, "reason": "No strong recession warning from Sahm Rule" }
+          ]
+        }
+      ],
+      "overlays": [
+        {
+          "id": "labor_joint_softening",
+          "condition": "unemployment_gap_vs_12m_avg >= 0.2 && claims_4w_vs_12w >= 5",
+          "score_delta": -8,
+          "reason": "Unemployment and layoffs are softening together"
+        },
+        {
+          "id": "labor_joint_resilience",
+          "condition": "unemployment_gap_vs_12m_avg < 0.2 && claims_4w_vs_12w < 0",
+          "score_delta": 4,
+          "reason": "Labor market remains broadly resilient"
+        }
+      ]
+    },
+    {
+      "id": "growth",
+      "label": "Growth / Demand",
+      "base_score": 70,
+      "goal": "Measure whether demand is stable, slowing, or weakening across consumer activity and housing-sensitive growth proxies",
+      "indicators": [
+        { "id": "real_pce_3m_change", "label": "Real PCE 3M Avg vs Prior 3M Avg", "source": "derived from FRED/BEA", "role": "primary" },
+        { "id": "housing_starts_3m_change", "label": "Housing Starts 3M Avg vs Prior 3M Avg", "source": "derived from FRED/Census", "role": "secondary" },
+        { "id": "building_permits_3m_change", "label": "Building Permits 3M Avg vs Prior 3M Avg", "source": "derived from FRED/Census", "role": "secondary" }
+      ],
+      "rules": [
+        {
+          "id": "growth_real_pce_change",
+          "indicator_id": "real_pce_3m_change",
+          "type": "range",
+          "ranges": [
+            { "gt": 1.0, "score_delta": 12, "reason": "Consumer demand is strengthening" },
+            { "gte": 0.0, "lte": 1.0, "score_delta": 5, "reason": "Consumer demand remains positive" },
+            { "gt": -1.0, "lt": 0.0, "score_delta": -10, "reason": "Consumer demand is slowing" },
+            { "lte": -1.0, "score_delta": -18, "reason": "Consumer demand is weakening meaningfully" }
+          ],
+          "unit": "percent"
+        },
+        {
+          "id": "growth_housing_starts_change",
+          "indicator_id": "housing_starts_3m_change",
+          "type": "range",
+          "ranges": [
+            { "gt": 5.0, "score_delta": 1, "reason": "Housing-sensitive activity is improving" },
+            { "gte": -5.0, "lte": 5.0, "score_delta": 0, "reason": "Housing starts are stable" },
+            { "gt": -10.0, "lt": -5.0, "score_delta": -3, "reason": "Housing-sensitive activity is softening" },
+            { "lte": -10.0, "score_delta": -5, "reason": "Housing-sensitive activity is weakening meaningfully" }
+          ],
+          "unit": "percent"
+        },
+        {
+          "id": "growth_building_permits_change",
+          "indicator_id": "building_permits_3m_change",
+          "type": "range",
+          "ranges": [
+            { "gt": 5.0, "score_delta": 1, "reason": "Forward-looking housing activity is improving" },
+            { "gte": -5.0, "lte": 5.0, "score_delta": 0, "reason": "Permits are stable" },
+            { "gt": -10.0, "lt": -5.0, "score_delta": -3, "reason": "Permits suggest mild weakening ahead" },
+            { "lte": -10.0, "score_delta": -5, "reason": "Permits suggest broader slowing ahead" }
+          ],
+          "unit": "percent"
+        }
+      ],
+      "overlays": [
+        {
+          "id": "growth_broad_softening",
+          "condition": "real_pce_3m_change < 0 && housing_starts_3m_change < -5 && building_permits_3m_change < -5",
+          "score_delta": -6,
+          "reason": "Demand and housing-sensitive growth proxies are weakening together"
+        },
+        {
+          "id": "growth_broad_resilience",
+          "condition": "real_pce_3m_change > 0 && (housing_starts_3m_change > 0 || building_permits_3m_change > 0)",
+          "score_delta": 1,
+          "reason": "Consumer demand remains resilient with some support from housing-sensitive activity"
+        }
+      ]
+    },
+    {
+      "id": "financial_conditions",
+      "label": "Financial Conditions",
+      "base_score": 70,
+      "goal": "Measure whether market stress and funding conditions are loose, normal, or tightening",
+      "indicators": [
+        { "id": "fedfunds_rate", "label": "Effective Federal Funds Rate", "source": "FRED", "role": "secondary" },
+        { "id": "stlfsi4_current", "label": "STLFSI4 Current Level", "source": "FRED", "role": "primary" },
+        { "id": "stlfsi4_4w_change", "label": "STLFSI4 4W Change", "source": "derived from FRED", "role": "primary" }
+      ],
+      "rules": [
+        {
+          "id": "financial_fedfunds_level",
+          "indicator_id": "fedfunds_rate",
+          "type": "range",
+          "ranges": [
+            { "gte": 5.0, "score_delta": -8, "reason": "Policy rate implies restrictive funding conditions" },
+            { "gte": 4.0, "lt": 5.0, "score_delta": -5, "reason": "Policy rate remains somewhat restrictive" },
+            { "gte": 2.5, "lt": 4.0, "score_delta": 0, "reason": "Policy rate is broadly neutral for this framework" },
+            { "lt": 2.5, "score_delta": 3, "reason": "Policy rate is less restrictive" }
+          ]
+        },
+        {
+          "id": "financial_stlfsi4_level",
+          "indicator_id": "stlfsi4_current",
+          "type": "range",
+          "ranges": [
+            { "gt": 0.5, "score_delta": -22, "reason": "Financial stress is clearly above normal" },
+            { "gte": 0.0, "lte": 0.5, "score_delta": -12, "reason": "Financial stress is above normal" },
+            { "gte": -0.5, "lt": 0.0, "score_delta": 5, "reason": "Financial stress is below normal" },
+            { "lt": -0.5, "score_delta": 9, "reason": "Financial stress is comfortably below normal" }
+          ]
+        },
+        {
+          "id": "financial_stlfsi4_change",
+          "indicator_id": "stlfsi4_4w_change",
+          "type": "range",
+          "ranges": [
+            { "gte": 0.3, "score_delta": -8, "reason": "Financial stress is rising quickly" },
+            { "gte": 0.1, "lt": 0.3, "score_delta": -4, "reason": "Financial stress is drifting higher" },
+            { "gt": -0.1, "lt": 0.1, "score_delta": 0, "reason": "Financial stress trend is stable" },
+            { "lte": -0.1, "score_delta": 4, "reason": "Financial stress is easing" }
+          ]
+        }
+      ],
+      "overlays": [
+        {
+          "id": "financial_tight_and_stressed",
+          "condition": "fedfunds_rate >= 5.0 && stlfsi4_current > 0.0",
+          "score_delta": -8,
+          "reason": "Restrictive policy and elevated market stress are occurring together"
+        },
+        {
+          "id": "financial_loose_and_calm",
+          "condition": "fedfunds_rate < 4.0 && stlfsi4_current < 0.0",
+          "score_delta": 4,
+          "reason": "Policy and market stress backdrop is relatively supportive"
+        }
+      ]
+    },
+    {
+      "id": "housing",
+      "label": "Housing",
+      "base_score": 70,
+      "goal": "Measure whether housing affordability and activity are stable, pressured, or weakening",
+      "indicators": [
+        { "id": "mortgage30_rate", "label": "30Y Fixed Mortgage Rate", "source": "FRED/Freddie Mac", "role": "primary" },
+        { "id": "housing_starts_3m_change", "label": "Housing Starts 3M Avg vs Prior 3M Avg", "source": "derived from FRED/Census", "role": "primary" },
+        { "id": "building_permits_3m_change", "label": "Building Permits 3M Avg vs Prior 3M Avg", "source": "derived from FRED/Census", "role": "primary" },
+        { "id": "fhfa_hpi_yoy", "label": "FHFA HPI YoY", "source": "FHFA", "role": "secondary" }
+      ],
+      "rules": [
+        {
+          "id": "housing_mortgage_rate",
+          "indicator_id": "mortgage30_rate",
+          "type": "range",
+          "ranges": [
+            { "gte": 7.0, "score_delta": -18, "reason": "Mortgage financing conditions are very restrictive" },
+            { "gte": 6.0, "lt": 7.0, "score_delta": -12, "reason": "Mortgage financing conditions are restrictive" },
+            { "gte": 4.5, "lt": 6.0, "score_delta": -5, "reason": "Mortgage financing conditions are somewhat restrictive" },
+            { "lt": 4.5, "score_delta": 6, "reason": "Mortgage financing conditions are relatively supportive" }
+          ]
+        },
+        {
+          "id": "housing_starts_change",
+          "indicator_id": "housing_starts_3m_change",
+          "type": "range",
+          "ranges": [
+            { "gt": 5.0, "score_delta": 3, "reason": "Housing activity is improving" },
+            { "gte": -5.0, "lte": 5.0, "score_delta": 0, "reason": "Housing starts are stable" },
+            { "gt": -10.0, "lt": -5.0, "score_delta": -7, "reason": "Housing starts are softening" },
+            { "lte": -10.0, "score_delta": -11, "reason": "Housing starts are weakening meaningfully" }
+          ],
+          "unit": "percent"
+        },
+        {
+          "id": "housing_permits_change",
+          "indicator_id": "building_permits_3m_change",
+          "type": "range",
+          "ranges": [
+            { "gt": 5.0, "score_delta": 2, "reason": "Forward-looking housing activity is improving" },
+            { "gte": -5.0, "lte": 5.0, "score_delta": 0, "reason": "Permits are stable" },
+            { "gt": -10.0, "lt": -5.0, "score_delta": -7, "reason": "Permits suggest softening activity ahead" },
+            { "lte": -10.0, "score_delta": -11, "reason": "Permits suggest meaningful weakening ahead" }
+          ],
+          "unit": "percent"
+        },
+        {
+          "id": "housing_fhfa_hpi_yoy",
+          "indicator_id": "fhfa_hpi_yoy",
+          "type": "range",
+          "ranges": [
+            { "gt": 7.0, "score_delta": -6, "reason": "House price growth may be overheating" },
+            { "gte": 3.0, "lte": 7.0, "score_delta": 4, "reason": "House price growth is stable" },
+            { "gte": 0.0, "lt": 3.0, "score_delta": 2, "reason": "House price growth is soft but stable" },
+            { "lt": 0.0, "score_delta": -6, "reason": "House price growth has turned negative" }
+          ]
+        }
+      ],
+      "overlays": [
+        {
+          "id": "housing_rate_activity_pressure",
+          "condition": "mortgage30_rate >= 6.5 && housing_starts_3m_change < -5 && building_permits_3m_change < -5",
+          "score_delta": -10,
+          "reason": "High financing costs are spilling into housing activity"
+        },
+        {
+          "id": "housing_rate_activity_relief",
+          "condition": "mortgage30_rate < 6.0 && (housing_starts_3m_change > 0 || building_permits_3m_change > 0)",
+          "score_delta": 2,
+          "reason": "Financing conditions and activity are improving together"
+        }
+      ]
+    }
+  ],
+  "alerts": [
+    {
+      "id": "inflation_sticky",
+      "label": "Inflation remains sticky",
+      "priority": 1,
+      "condition": "inflation.core_cpi_yoy >= 3.0 && inflation.core_cpi_trend_3m != 'falling'"
+    },
+    {
+      "id": "labor_softening",
+      "label": "Labor market softening",
+      "priority": 2,
+      "condition": "labor.unemployment_gap_vs_12m_avg >= 0.2 || labor.claims_4w_vs_12w >= 10"
+    },
+    {
+      "id": "recession_warning",
+      "label": "Recession warning elevated",
+      "priority": 1,
+      "condition": "labor.sahm_rule >= 0.35"
+    },
+    {
+      "id": "financial_stress_building",
+      "label": "Financial stress is building",
+      "priority": 1,
+      "condition": "financial_conditions.stlfsi4_current > 0.0 || financial_conditions.stlfsi4_4w_change >= 0.3"
+    },
+    {
+      "id": "housing_activity_weakening",
+      "label": "Housing activity is weakening",
+      "priority": 2,
+      "condition": "housing.mortgage30_rate >= 6.5 && (housing.housing_starts_3m_change < -5 || housing.building_permits_3m_change < -5)"
+    }
+  ],
+  "implementation_notes": {
+    "score_clamp": { "min": 0, "max": 100 },
+    "max_alerts_on_homepage": 3,
+    "recommended_output_fields_per_dimension": [
+      "base_score",
+      "triggered_rules",
+      "overlay_adjustments",
+      "final_score",
+      "band",
+      "trend_vs_previous"
+    ],
+    "mvp_guidance": [
+      "Use rule-based scoring first before any ML calibration",
+      "Prefer 3M / 6M / 12M comparisons over overly precise absolute thresholds",
+      "Keep explainability first-class in the UI"
+    ]
+  }
+}
