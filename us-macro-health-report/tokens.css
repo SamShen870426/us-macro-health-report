@@ -1,0 +1,85 @@
+/* Design tokens — Editorial health report, warm neutrals, separated health + freshness tracks */
+
+:root {
+  --bg: #FAF9F5;
+  --bg-elev: #FFFFFF;
+  --bg-sunken: #F2F0E8;
+  --bg-ink: #1A1A17;
+  --border: #E7E4DA;
+  --border-strong: #D4D0C2;
+  --ink-900: #1A1A17;
+  --ink-800: #2B2B27;
+  --ink-700: #3F3F39;
+  --ink-600: #57574F;
+  --ink-500: #76766D;
+  --ink-400: #9A9A90;
+  --ink-300: #BEBEB3;
+  --ink-200: #DEDDD4;
+
+  /* Health bands */
+  --health-healthy: #3C6E91;
+  --health-healthy-bg: #EBF1F6;
+  --health-healthy-ring: #C7D8E5;
+
+  --health-neutral: #6B6B63;
+  --health-neutral-bg: #EFEEE9;
+  --health-neutral-ring: #D1D0C7;
+
+  --health-weak: #B8722A;
+  --health-weak-bg: #F7EEDF;
+  --health-weak-ring: #E8CDA3;
+
+  --health-fragile: #B03A2A;
+  --health-fragile-bg: #F7E5E1;
+  --health-fragile-ring: #E8B7AE;
+
+  /* Freshness — separate track */
+  --fresh-fresh: #52886A;
+  --fresh-lagging: #8B7B4A;
+  --fresh-stale: #6C5483;
+  --fresh-lagging-bg: #F3EEDB;
+  --fresh-stale-bg: #EEE7F2;
+
+  --conf-high: #52886A;
+  --conf-medium: #8B7B4A;
+  --conf-low: #6C5483;
+
+  --shadow-sm: 0 1px 0 rgba(26,26,23,0.04), 0 1px 2px rgba(26,26,23,0.04);
+  --shadow-md: 0 1px 0 rgba(26,26,23,0.04), 0 4px 12px rgba(26,26,23,0.06);
+  --shadow-lg: 0 2px 0 rgba(26,26,23,0.04), 0 12px 32px rgba(26,26,23,0.08);
+
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-lg: 10px;
+  --r-xl: 14px;
+
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-serif: 'Source Serif 4', 'Source Serif Pro', Georgia, serif;
+  --font-mono: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, monospace;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: var(--font-sans);
+  background: var(--bg);
+  color: var(--ink-900);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'cv11', 'ss01', 'ss03';
+}
+
+button { font-family: inherit; cursor: pointer; border: 0; background: transparent; }
+.mono { font-family: var(--font-mono); font-feature-settings: 'tnum'; }
+.tnum { font-variant-numeric: tabular-nums; }
+
+.band-healthy { color: var(--health-healthy); }
+.band-neutral { color: var(--health-neutral); }
+.band-weak    { color: var(--health-weak); }
+.band-fragile { color: var(--health-fragile); }
+
+.bandbg-healthy { background: var(--health-healthy-bg); color: var(--health-healthy); }
+.bandbg-neutral { background: var(--health-neutral-bg); color: var(--health-neutral); }
+.bandbg-weak    { background: var(--health-weak-bg); color: var(--health-weak); }
+.bandbg-fragile { background: var(--health-fragile-bg); color: var(--health-fragile); }
